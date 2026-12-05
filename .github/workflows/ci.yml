@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [parquet, delta]
+    env:
+      LAKEHOUSE_FORMAT: ${{ matrix.format }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev,delta]"
+      - name: Tests
+        run: pytest -q
+      - name: Run two batches end to end
+        run: |
+          lakehouse generate --dates 2026-11-01 2026-11-02
+          lakehouse run --batch-date 2026-11-01
+          lakehouse run --batch-date 2026-11-02
+      - name: Upload run reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-reports-${{ matrix.format }}
+          path: data/lake/ops/
